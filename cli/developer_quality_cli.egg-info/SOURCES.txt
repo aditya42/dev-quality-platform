@@ -1,0 +1,9 @@
+pyproject.toml
+developer_quality_cli.egg-info/PKG-INFO
+developer_quality_cli.egg-info/SOURCES.txt
+developer_quality_cli.egg-info/dependency_links.txt
+developer_quality_cli.egg-info/entry_points.txt
+developer_quality_cli.egg-info/requires.txt
+developer_quality_cli.egg-info/top_level.txt
+qa_cli/__init__.py
+qa_cli/main.py

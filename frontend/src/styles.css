@@ -1,0 +1,48 @@
+:root {
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #18212f;
+  background: #f5f7fb;
+  font-synthesis: none;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; }
+main { max-width: 1400px; margin: 0 auto; padding: 38px; }
+.hero { display: grid; grid-template-columns: 1.5fr .7fr; gap: 28px; align-items: end; padding: 44px; border-radius: 28px; background: linear-gradient(135deg,#111827,#263447); color: white; box-shadow: 0 22px 60px rgba(17,24,39,.18); }
+.hero h1 { font-size: clamp(2.3rem, 5vw, 4.7rem); line-height: .98; letter-spacing: -.055em; margin: 10px 0 18px; max-width: 850px; }
+.hero p { max-width: 760px; color: #c7d1df; font-size: 1.08rem; line-height: 1.7; }
+.hero-code { justify-self: end; width: 100%; max-width: 360px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.12); padding: 22px; border-radius: 16px; font: 600 1rem ui-monospace,SFMono-Regular,Menlo,monospace; }
+.hero-code span { color: #9ee6c4; margin-right: 10px; }
+.eyebrow { font-size: .72rem; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; opacity: .7; }
+.stats-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 18px; margin: 22px 0 42px; }
+.stat-card,.module-card,.console-panel,.runs-panel { background: white; border: 1px solid #e3e8ef; border-radius: 18px; box-shadow: 0 8px 28px rgba(26,39,58,.05); }
+.stat-card { padding: 24px; display: grid; gap: 7px; }
+.stat-card strong { font-size: 2.25rem; letter-spacing: -.04em; }
+.stat-card small { color: #748094; }
+.section-heading { display: flex; align-items: end; justify-content: space-between; gap: 24px; margin: 38px 0 18px; }
+.section-heading h2 { margin: 6px 0 0; font-size: 1.8rem; letter-spacing: -.03em; }
+.section-heading > p { color: #69778b; max-width: 520px; text-align: right; }
+.module-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 16px; }
+.module-card { padding: 22px; }
+.module-topline { display: flex; justify-content: space-between; gap: 10px; font-weight: 800; }
+.module-card p { color: #667488; line-height: 1.55; min-height: 72px; }
+.module-card code,.console-panel code,td code { font-family: ui-monospace,SFMono-Regular,Menlo,monospace; font-size: .82rem; }
+.badge,.status { padding: 5px 8px; border-radius: 999px; font-size: .68rem; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; background: #edf2f7; }
+.console-panel { margin-top: 30px; padding: 28px; }
+.console-panel h2 { margin: 5px 0; font-size: 1.8rem; }
+.console-panel > div > p { color: #667488; }
+.console-form { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 22px 0; }
+.console-form label { font-size: .76rem; font-weight: 800; color: #5d697c; display: grid; gap: 7px; }
+.console-form .wide { grid-column: 1 / -1; }
+input,textarea { border: 1px solid #d7dee8; border-radius: 10px; padding: 12px; font: inherit; background: #fafbfd; }
+button { border: 0; border-radius: 11px; padding: 12px 16px; font-weight: 800; background: #18212f; color: white; cursor: pointer; width: fit-content; }
+button:disabled { opacity: .6; }
+pre { background: #101820; color: #c9f3dc; padding: 18px; border-radius: 12px; overflow: auto; max-height: 420px; font-size: .82rem; }
+.runs-panel { margin: 30px 0 60px; padding: 28px; }
+.compact { margin-top: 0; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th,td { padding: 14px 10px; text-align: left; border-bottom: 1px solid #edf0f4; font-size: .88rem; }
+th { color: #7b8797; font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; }
+.status.passed { background: #e5f7ed; color: #177346; }.status.failed { background: #fde8e8; color: #a32929; }.status.queued,.status.running { background: #fff2d9; color: #8a5a00; }
+.empty { color: #7b8797; text-align: center; padding: 28px; }.error { padding: 14px 18px; border-radius: 10px; background: #fff1f1; color: #a32929; }
+@media (max-width: 900px) { main{padding:18px}.hero{grid-template-columns:1fr;padding:28px}.hero-code{justify-self:start}.stats-grid{grid-template-columns:repeat(2,1fr)}.module-grid{grid-template-columns:1fr}.section-heading{align-items:start;flex-direction:column}.section-heading>p{text-align:left}.console-form{grid-template-columns:1fr}.console-form .wide{grid-column:auto} }
