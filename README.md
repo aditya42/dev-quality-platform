@@ -1,6 +1,6 @@
 # Developer Quality Platform
 
-A GitHub-ready skeleton that gives developers one quality control plane through a `qa` CLI and a web portal.
+Skleton platform which gives developers one quality control plane through a `qa` CLI and a web portal.
 
 ```text
 Developer -> qa CLI -> Test Impact / Test Data / Environment Readiness
