@@ -1,6 +1,28 @@
+FROM python:3.12-slim-bookworm AS junit
+RUN python - <<'PY'
+import time
+from urllib.request import urlopen
+from pathlib import Path
+from zipfile import ZipFile
+
+path = "org/junit/platform/junit-platform-console-standalone/1.11.4/junit-platform-console-standalone-1.11.4.jar"
+for host in ("repo.maven.apache.org", "maven-central.storage-download.googleapis.com", "repo1.maven.org"):
+    try:
+        with urlopen(f"https://{host}/maven2/{path}", timeout=30) as stream:
+            Path("/junit.jar").write_bytes(stream.read())
+        with ZipFile("/junit.jar") as jar:
+            jar.getinfo("org/junit/platform/console/ConsoleLauncher.class")
+        break
+    except OSError as error:
+        print(host, error)
+        time.sleep(2)
+else:
+    raise SystemExit("JUnit unavailable from Maven Central and mirrors")
+PY
+
 FROM eclipse-temurin:21-jdk AS java
 WORKDIR /build
-ADD https://repo.maven.apache.org/maven2/org/junit/platform/junit-platform-console-standalone/1.11.4/junit-platform-console-standalone-1.11.4.jar junit.jar
+COPY --from=junit /junit.jar .
 COPY quality/ShopTest.java .
 RUN javac -cp junit.jar ShopTest.java && chmod 644 junit.jar
 
