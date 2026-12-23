@@ -1,0 +1,112 @@
+name: Platform qualification
+on:
+  pull_request:
+  push:
+    branches: [main, feature/enterprise-quality-platform]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: platform-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  PACT_DO_NOT_TRACK: 'true'
+jobs:
+  api:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: aditya42/java-api-test-automation-platform
+          ref: 113c75188db2f7b22b619b3c920496dafcbe1c91
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - run: mvn -B -ntp -Pfull clean verify
+      - run: python3 tools/qualification.py --full | tee api.json
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: api
+          path: |
+            api.json
+            target/*-reports/TEST-*.xml
+          if-no-files-found: error
+  contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: aditya42/contract-testing-framework
+          ref: c17e894a94c1235545eaee2d79f06bb36a11768d
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: make install
+      - run: make contract-test services-up broker-test kafka-test can-i-deploy
+      - if: always()
+        run: make report
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: contracts
+          path: reports/
+          if-no-files-found: error
+      - if: always()
+        run: make services-down
+  platform:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: docker build -t quality-worker:ci backend
+      - run: docker run --rm quality-worker:ci python -m quality.worker CHK-001 CHK-002 AUTH-001
+      - run: |
+          kind create cluster --name quality
+          kind load docker-image quality-worker:ci --name quality
+          kubectl create namespace quality
+      - working-directory: backend
+        env:
+          QUALITY_EXECUTOR: kubernetes
+          QUALITY_IMAGE: quality-worker:ci
+        run: |
+          python - <<'PY'
+          from quality.dispatch import dispatch
+          from quality.catalog import CASES, gate
+          rows = dispatch(sorted(CASES))
+          print(rows)
+          assert gate(list(CASES), rows) == "PASS"
+          PY
+      - if: always()
+        run: kind delete cluster --name quality
+  release:
+    if: always()
+    needs: [api, contracts, platform]
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          results = {k:v["result"] for k,v in json.loads(os.environ["RESULTS"]).items()}
+          ok = set(results) == {"api","contracts","platform"} and all(s == "success" for s in results.values())
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              print("## " + ("GO" if ok else "BLOCK"), file=f)
+              for name, status in results.items():
+                  print(f"- {name} — {status}", file=f)
+          raise SystemExit(0 if ok else 1)
+          PY
