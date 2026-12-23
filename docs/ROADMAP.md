@@ -5,7 +5,7 @@
 - Path/component/test mappings.
 - Environment readiness gates.
 - Test-user/order provisioning.
-- Playwright runner adapter.
+- Additional mobile device adapters.
 - Failure evidence ingestion.
 
 ## Phase 2 — intelligence
@@ -21,4 +21,4 @@
 - GitHub/Bitbucket webhooks.
 - GitHub Checks / PR annotations.
 - Artifact storage for traces, logs, screenshots and HAR files.
-- OpenTelemetry, SLOs and audit events.
+- Cross-cluster SLOs and external audit retention.

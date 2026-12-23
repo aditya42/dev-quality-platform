@@ -2,7 +2,7 @@ name: Platform qualification
 on:
   pull_request:
   push:
-    branches: [main, feature/enterprise-quality-platform]
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -131,5 +131,14 @@ jobs:
               print("## " + ("GO" if ok else "BLOCK"), file=f)
               for name, status in results.items():
                   print(f"- {name} — {status}", file=f)
+          with open("decision.json", "w") as file:
+              json.dump({"revision":os.environ["GITHUB_SHA"], "checks":results,
+                         "decision":"GO" if ok else "BLOCK"}, file, indent=2)
           raise SystemExit(0 if ok else 1)
           PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-decision
+          path: decision.json
+          if-no-files-found: error

@@ -26,4 +26,11 @@ with TestClient(app, headers={"Authorization": "Bearer " + token}) as client:
     assert summary["mode"] == os.getenv("QUALITY_EXECUTOR", "local")
     assert summary["gate"] == "PASS" and gate(run["impact"]["tests"], summary["results"]) == "PASS"
     assert sum(t["passed"] for t in client.get("/api/v1/teams").json()) >= len(summary["results"])
+    if os.getenv("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as report:
+            print("## Selected checks", file=report)
+            print("| Test | Team | Adapter | Shard | Result | CPU s | Est. USD |", file=report)
+            print("|---|---|---|---|---|---|---|", file=report)
+            for row in summary["results"]:
+                print("| {id} | {team} | {adapter} | {shard} | {status} | {cpu} | {usd} |".format(**row), file=report)
     assert "quality_cases_total" in client.get("/metrics/").text

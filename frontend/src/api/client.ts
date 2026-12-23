@@ -28,7 +28,7 @@ export type Summary = {
 };
 
 let token = "";
-export function useCredential(value: string) { token = value; }
+export function setCredential(value: string) { token = value; }
 function auth(): Record<string,string> {
   return token ? { Authorization: "Bearer " + token } : {};
 }

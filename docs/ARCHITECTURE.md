@@ -50,11 +50,10 @@ AI is **not** required for deterministic actions such as selecting tests, checki
 
 If `AI_ENABLED=false`, the platform remains fully functional using evidence-based rules. If AI is enabled but fails, analysis falls back to rules. This avoids an LLM outage blocking CI.
 
-## Scale-out path
+## Live runtime
 
-1. Add a queue (Kafka/SQS/RabbitMQ) between runner and execution workers.
-2. Add runner adapters for Playwright, pytest, JUnit/TestNG, GitHub Actions, Jenkins, and device labs.
-3. Replace path-only impact mapping with dependency graph + coverage telemetry.
-4. Move reservations into a dedicated Test Data service when contention grows.
-5. Add OpenTelemetry and warehouse/history for trend analysis.
-6. Split high-volume modules behind the same `/api/v1` contract only when necessary.
+The platform runs the catalog in backend/quality. Each shard starts a private HTTP fixture. Playwright and pytest use Python, while JUnit runs through the Java console launcher. A subprocess timeout or invalid XML blocks the selected run. The controller schedules either local subprocesses or one isolated Kubernetes Job per shard. It deletes each Job after collecting evidence.
+
+The run summary stores case IDs, results, owner, elapsed seconds, CPU seconds and estimated cost. The team view aggregates the newest 100 runs. Prometheus counters cover the current API process lifetime. OpenTelemetry exports dispatch spans with run identifiers and selection counts.
+
+The release workflow separately qualifies the pinned API and contract repositories. The release job requires all four jobs, including Compose and Kubernetes, to succeed. It has no deployment permissions.

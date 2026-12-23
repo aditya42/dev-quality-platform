@@ -40,6 +40,9 @@ def test_roles_flake_restore(monkeypatch):
         impact = client.post("/api/v1/impact/analyze", headers=auth("viewer"),
             json={"repository":"checkout","changed_files":["services/payment/a.py","unknown"]}).json()
         assert len(impact["tests"]) == 6
+        subset = client.post("/api/v1/impact/analyze", headers=auth("viewer"),
+            json={"repository":"checkout","changed_files":["backend/quality/ShopTest.java"]}).json()
+        assert subset["tests"] == ["AUTH-001", "CAT-001"]
         row = dict(id="CHK-002", adapter="pytest", team="Payments", cpu=1, seconds=2, workerSeconds=2)
         def launch():
             return client.post(path, json=payload, headers=auth("operator")).json()["summary"]

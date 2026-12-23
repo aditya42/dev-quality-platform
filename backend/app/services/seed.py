@@ -5,16 +5,22 @@ from app.models.models import Repository, TestCase, TestMapping
 
 
 SEED_TESTS = [
-    ("CHK-001", "Checkout happy path", "checkout", "tests/checkout/happy.spec.ts", ["smoke", "e2e"]),
-    ("CHK-002", "Checkout payment decline", "payment", "tests/payment/decline.spec.ts", ["regression"]),
-    ("CHK-003", "Cart to checkout", "checkout", "tests/checkout/cart.spec.ts", ["smoke"]),
-    ("AUTH-001", "Authenticated checkout", "auth", "tests/auth/checkout-auth.spec.ts", ["smoke", "security"]),
-    ("INV-001", "Inventory unavailable", "inventory", "tests/inventory/unavailable.spec.ts", ["regression"]),
-    ("CAT-001", "Product details load", "catalog", "tests/catalog/pdp.spec.ts", ["smoke"]),
+    ("CHK-001", "Checkout happy path", "checkout", "quality/checks.py", ["smoke", "e2e"]),
+    ("CHK-002", "Checkout payment decline", "payment", "quality/checks.py", ["regression"]),
+    ("CHK-003", "Cart to checkout", "checkout", "quality/checks.py", ["smoke"]),
+    ("AUTH-001", "Unauthenticated orders rejected", "auth", "quality/ShopTest.java", ["smoke", "security"]),
+    ("INV-001", "Inventory unavailable", "inventory", "quality/checks.py", ["regression"]),
+    ("CAT-001", "Product details load", "catalog", "quality/ShopTest.java", ["smoke"]),
 ]
 
 
 SEED_MAPPINGS = [
+    ("checkout", "backend/quality/ShopTest.java", "auth", "AUTH-001", 1.0),
+    ("checkout", "backend/quality/ShopTest.java", "catalog", "CAT-001", 1.0),
+    ("checkout", "backend/quality/checks.py", "checkout", "CHK-001", 1.0),
+    ("checkout", "backend/quality/checks.py", "checkout", "CHK-003", 1.0),
+    ("checkout", "backend/quality/checks.py", "payment", "CHK-002", 1.0),
+    ("checkout", "backend/quality/checks.py", "inventory", "INV-001", 1.0),
     ("checkout", "services/checkout", "checkout", "CHK-001", 0.98),
     ("checkout", "services/checkout", "checkout", "CHK-003", 0.95),
     ("checkout", "services/payment", "payment", "CHK-002", 0.98),

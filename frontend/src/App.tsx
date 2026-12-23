@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, Summary, Team, useCredential } from "./api/client";
+import { api, Summary, Team, setCredential } from "./api/client";
 import { ActionConsole } from "./components/ActionConsole";
 import { ModuleCard } from "./components/ModuleCard";
 import { StatCard } from "./components/StatCard";
@@ -39,13 +39,13 @@ export default function App() {
 
       <form className="access" onSubmit={event => {
         event.preventDefault();
-        useCredential(String(new FormData(event.currentTarget).get("token") || ""));
+        setCredential(String(new FormData(event.currentTarget).get("token") || ""));
         event.currentTarget.reset();
         refresh();
       }}>
         <label>Session access <input type="password" name="token" placeholder="Live API token" autoComplete="off" /></label>
         <button>Connect</button>
-        <button type="button" onClick={() => { useCredential(""); window.location.reload(); }}>Clear session</button>
+        <button type="button" onClick={() => { setCredential(""); window.location.reload(); }}>Clear session</button>
       </form>
       <section className="stats-grid">
         <StatCard label="Runs" value={summary?.runs.total ?? "—"} hint="Persisted executions" />
