@@ -51,6 +51,13 @@ def analyze_impact(db: Session, req: ImpactRequest) -> dict:
         all_cases = db.scalars(select(TestCase)).all()
         mapped_tests.update(case.external_id for case in all_cases if "smoke" in (case.tags or []))
 
+    # A mixed diff must never hide the unmapped portion.
+    from quality.catalog import CASES
+    fallback = not req.changed_files or any(
+        not any(file == m.source_path or file.startswith(m.source_path + "/") for m in mappings)
+        for file in changed_files)
+    if fallback:
+        mapped_tests.update(CASES)
     high_hits = len(set(components) & HIGH_RISK)
     blast = min(len(changed_files) * 7, 35)
     score = min(100, 20 + blast + high_hits * 25 + min(len(mapped_tests), 20))
@@ -62,8 +69,8 @@ def analyze_impact(db: Session, req: ImpactRequest) -> dict:
     ]
     if high_hits:
         reasons.append("Change touches a high-risk transaction/security component")
-    if "unknown" in components:
-        reasons.append("Fallback smoke coverage added because mapping confidence is low")
+    if fallback:
+        reasons.append("Unmapped or empty diff selected the full checkout catalog")
 
     return {
         "risk": risk,

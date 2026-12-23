@@ -13,12 +13,17 @@ services:
     volumes:
       - quality_pg_data:/var/lib/postgresql/data
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
 
   backend:
     build: ./backend
     environment:
       DATABASE_URL: postgresql+psycopg://quality:quality@postgres:5432/quality
+      QUALITY_IDENTITIES: ${QUALITY_IDENTITIES:-}
+      QUALITY_SHARDS: ${QUALITY_SHARDS:-3}
+      QUALITY_HOURLY_USD: ${QUALITY_HOURLY_USD:-0.12}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      OTEL_SERVICE_NAME: quality-platform
       DEMO_MODE: ${DEMO_MODE:-true}
       CORS_ORIGINS: http://localhost:5173,http://localhost:8080
       ENVIRONMENT_TARGETS_JSON: '${ENVIRONMENT_TARGETS_JSON:-{}}'
@@ -30,7 +35,7 @@ services:
       postgres:
         condition: service_healthy
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
 
   frontend:
     build:
@@ -40,7 +45,24 @@ services:
     depends_on:
       - backend
     ports:
-      - "8080:80"
+      - "127.0.0.1:8080:80"
 
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    ports: ["127.0.0.1:9090:9090"]
+    volumes: ["./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+  grafana:
+    image: grafana/grafana:12.1.1
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+    ports: ["127.0.0.1:3000:3000"]
+    volumes:
+      - ./monitoring/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/dashboard.json:/var/lib/grafana/dashboards/quality.json:ro
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports: ["127.0.0.1:16686:16686"]
 volumes:
   quality_pg_data:

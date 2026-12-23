@@ -73,7 +73,18 @@ jobs:
         with:
           python-version: '3.12'
       - run: docker build -t quality-worker:ci backend
-      - run: docker run --rm quality-worker:ci python -m quality.worker CHK-001 CHK-002 AUTH-001
+      - run: pip install -r backend/requirements.txt
+      - working-directory: backend
+        env:
+          DATABASE_URL: sqlite:////tmp/policy.db
+        run: python -m pytest -q quality/test_policy.py tests
+      - name: Resolve change impact input
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ -n "$BASE" ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            git diff --no-renames --name-only "$BASE" HEAD > backend/changes.txt
+          fi
       - run: |
           kind create cluster --name quality
           kind load docker-image quality-worker:ci --name quality
@@ -83,18 +94,30 @@ jobs:
           QUALITY_EXECUTOR: kubernetes
           QUALITY_IMAGE: quality-worker:ci
         run: |
-          python - <<'PY'
-          from quality.dispatch import dispatch
-          from quality.catalog import CASES, gate
-          rows = dispatch(sorted(CASES))
-          print(rows)
-          assert gate(list(CASES), rows) == "PASS"
-          PY
+          python -m quality.ci
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: platform-evidence
+          path: backend/execution.json
+          if-no-files-found: error
       - if: always()
         run: kind delete cluster --name quality
+  compose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: bash scripts/check-compose.sh
+      - if: failure()
+        run: docker compose logs --tail 50 backend
+      - if: always()
+        run: docker compose down -v
   release:
     if: always()
-    needs: [api, contracts, platform]
+    needs: [api, contracts, platform, compose]
     runs-on: ubuntu-24.04
     steps:
       - env:
@@ -103,7 +126,7 @@ jobs:
           python3 - <<'PY'
           import json, os
           results = {k:v["result"] for k,v in json.loads(os.environ["RESULTS"]).items()}
-          ok = set(results) == {"api","contracts","platform"} and all(s == "success" for s in results.values())
+          ok = set(results) == {"api","contracts","platform","compose"} and all(s == "success" for s in results.values())
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
               print("## " + ("GO" if ok else "BLOCK"), file=f)
               for name, status in results.items():

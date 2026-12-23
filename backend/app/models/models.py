@@ -103,3 +103,19 @@ class EnvironmentCheck(Base):
     status: Mapped[str] = mapped_column(String(40), index=True)
     results: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class Audit(Base):
+    __tablename__ = "quality_audit"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    actor: Mapped[str] = mapped_column(String(100))
+    action: Mapped[str] = mapped_column(String(200))
+    target: Mapped[str] = mapped_column(String(200))
+    created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class Quarantine(Base):
+    __tablename__ = "quality_quarantine"
+    case: Mapped[str] = mapped_column(String(80), primary_key=True)
+    run_id: Mapped[str] = mapped_column(String(36))
+    created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
