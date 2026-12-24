@@ -1,0 +1,100 @@
+{
+  "title": "Team quality and worker usage",
+  "uid": "quality-platform",
+  "schemaVersion": 39,
+  "refresh": "5s",
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Test results by owner",
+      "type": "timeseries",
+      "datasource": {
+        "uid": "quality",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "expr": "sum by (team,status) (quality_cases_total)",
+          "legendFormat": "{{team}} · {{status}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Allocated worker seconds",
+      "type": "timeseries",
+      "datasource": {
+        "uid": "quality",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "expr": "sum by (team) (quality_worker_seconds_sum)",
+          "legendFormat": "{{team}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Estimated cost in USD",
+      "type": "timeseries",
+      "datasource": {
+        "uid": "quality",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "expr": "sum by (team) (quality_estimated_usd_total)",
+          "legendFormat": "{{team}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "CPU seconds used by tests",
+      "type": "timeseries",
+      "datasource": {
+        "uid": "quality",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 9,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "expr": "sum by (team) (quality_cpu_seconds_total)",
+          "legendFormat": "{{team}}",
+          "refId": "A"
+        }
+      ]
+    }
+  ]
+}

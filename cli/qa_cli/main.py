@@ -44,7 +44,8 @@ def changed_files(explicit: list[str]) -> list[str]:
 
 def request(method: str, path: str, payload: Optional[dict] = None) -> dict:
     try:
-        response = httpx.request(method, f"{base_url()}{path}", json=payload, timeout=30)
+        response = httpx.request(method, f"{base_url()}{path}", json=payload, timeout=900,
+                                 headers={"Authorization": "Bearer " + os.environ["QUALITY_TOKEN"]} if os.getenv("QUALITY_TOKEN") else {})
         response.raise_for_status()
         return response.json()
     except httpx.HTTPStatusError as exc:
@@ -80,7 +81,10 @@ def test_changed(
 ):
     """Select and execute tests affected by current code changes."""
     payload = {"repository": repo, "commit": commit, "environment": environment, "changed_files": changed_files(file)}
-    print_json(request("POST", "/runs/changed", payload))
+    result = request("POST", "/runs/changed", payload)
+    print_json(result)
+    if result["summary"]["gate"] == "BLOCK":
+        raise typer.Exit(1)
 
 
 @user_app.command("reserve")

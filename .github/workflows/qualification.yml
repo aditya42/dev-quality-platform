@@ -1,0 +1,144 @@
+name: Platform qualification
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: platform-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  PACT_DO_NOT_TRACK: 'true'
+jobs:
+  api:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: aditya42/java-api-test-automation-platform
+          ref: 113c75188db2f7b22b619b3c920496dafcbe1c91
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - run: mvn -B -ntp -Pfull clean verify
+      - run: python3 tools/qualification.py --full | tee api.json
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: api
+          path: |
+            api.json
+            target/*-reports/TEST-*.xml
+          if-no-files-found: error
+  contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: aditya42/contract-testing-framework
+          ref: c17e894a94c1235545eaee2d79f06bb36a11768d
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: make install
+      - run: make contract-test services-up broker-test kafka-test can-i-deploy
+      - if: always()
+        run: make report
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: contracts
+          path: reports/
+          if-no-files-found: error
+      - if: always()
+        run: make services-down
+  platform:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: docker build -t quality-worker:ci backend
+      - run: pip install -r backend/requirements.txt
+      - working-directory: backend
+        env:
+          DATABASE_URL: sqlite:////tmp/policy.db
+        run: python -m pytest -q quality/test_policy.py tests
+      - name: Resolve change impact input
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ -n "$BASE" ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            git diff --no-renames --name-only "$BASE" HEAD > backend/changes.txt
+          fi
+      - run: |
+          kind create cluster --name quality
+          kind load docker-image quality-worker:ci --name quality
+          kubectl create namespace quality
+      - working-directory: backend
+        env:
+          QUALITY_EXECUTOR: kubernetes
+          QUALITY_IMAGE: quality-worker:ci
+        run: |
+          python -m quality.ci
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: platform-evidence
+          path: backend/execution.json
+          if-no-files-found: error
+      - if: always()
+        run: kind delete cluster --name quality
+  compose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: bash scripts/check-compose.sh
+      - if: failure()
+        run: docker compose logs --tail 50 backend
+      - if: always()
+        run: docker compose down -v
+  release:
+    if: always()
+    needs: [api, contracts, platform, compose]
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          results = {k:v["result"] for k,v in json.loads(os.environ["RESULTS"]).items()}
+          ok = set(results) == {"api","contracts","platform","compose"} and all(s == "success" for s in results.values())
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              print("## " + ("GO" if ok else "BLOCK"), file=f)
+              for name, status in results.items():
+                  print(f"- {name} — {status}", file=f)
+          with open("decision.json", "w") as file:
+              json.dump({"revision":os.environ["GITHUB_SHA"], "checks":results,
+                         "decision":"GO" if ok else "BLOCK"}, file, indent=2)
+          raise SystemExit(0 if ok else 1)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-decision
+          path: decision.json
+          if-no-files-found: error

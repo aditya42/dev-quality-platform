@@ -46,3 +46,8 @@ th { color: #7b8797; font-size: .72rem; text-transform: uppercase; letter-spacin
 .status.passed { background: #e5f7ed; color: #177346; }.status.failed { background: #fde8e8; color: #a32929; }.status.queued,.status.running { background: #fff2d9; color: #8a5a00; }
 .empty { color: #7b8797; text-align: center; padding: 28px; }.error { padding: 14px 18px; border-radius: 10px; background: #fff1f1; color: #a32929; }
 @media (max-width: 900px) { main{padding:18px}.hero{grid-template-columns:1fr;padding:28px}.hero-code{justify-self:start}.stats-grid{grid-template-columns:repeat(2,1fr)}.module-grid{grid-template-columns:1fr}.section-heading{align-items:start;flex-direction:column}.section-heading>p{text-align:left}.console-form{grid-template-columns:1fr}.console-form .wide{grid-column:auto} }
+
+.access {display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin:20px 0}
+.access input {margin:6px; padding:10px; border:1px solid #bac6d7; border-radius:8px}
+.access button {background:#204f63; color:white; padding:10px 16px; border:0; border-radius:8px; cursor:pointer}
+.access button:last-child {background:#e3eaf1; color:#18212f}

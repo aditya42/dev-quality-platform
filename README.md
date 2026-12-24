@@ -1,6 +1,6 @@
 # Developer Quality Platform
 
-Skleton platform which gives developers one quality control plane through a `qa` CLI and a web portal.
+Run a selected regression suite from the CLI, portal or pull request. The platform maps changed files to test owners and runs Playwright, pytest and JUnit against an isolated checkout fixture. GitHub Actions also qualifies the linked Java API and Pact repositories.
 
 ```text
 Developer -> qa CLI -> Test Impact / Test Data / Environment Readiness
@@ -16,7 +16,7 @@ Developer -> qa CLI -> Test Impact / Test Data / Environment Readiness
 - **AI:** optional OpenAI-compatible failure analysis with deterministic heuristic fallback.
 - **Local runtime:** Docker Compose.
 
-## Start locally
+## Start locally in demo mode
 
 ```bash
 cp .env.example .env
@@ -78,11 +78,64 @@ qa test changed \
 | POST | `/api/v1/failures/analyze/{id}` | Failure classification/root-cause assistance |
 | GET | `/api/v1/reports/summary` | Portal/report summary |
 
-## Demo mode vs real execution
+## Live execution
 
-`DEMO_MODE=true` is the default so the complete workflow is visible without a test framework. The runner deterministically simulates results and clearly marks its summary as `mode=demo`.
+Use Docker Compose v2 and Bash. The image includes Chromium, Python and Java 21. Source the credential script in your shell before starting Compose. The generated credentials last for the session and running containers. Keep these services on loopback.
 
-For real use, set `DEMO_MODE=false` and implement runner adapters that dispatch `selected_tests` to Playwright, pytest, TestNG/JUnit, GitHub Actions, Jenkins, or your device farm. Keep the `/runs/changed` API stable while swapping the execution backend.
+```bash
+source scripts/live.sh
+docker compose up -d --build
+python -m pip install -e ./cli
+qa test changed --repo checkout --file services/payment/card.py
+qa test changed --repo checkout --file backend/quality/ShopTest.java
+```
+
+The first command selects the payment decline test. The Java file selects auth and catalog. Unmapped paths, mixed unknown changes and empty input run all six checks. The repository and commit label the request. Workers run reviewed code packaged in the image and never execute commands supplied by callers.
+
+Open [the portal](http://localhost:8080). Copy the value of QUALITY_TOKEN from your local shell into **Session access**. Choose **Run selected tests** to see the results. The token stays in page memory. The demo remains available with DEMO_MODE=true and no identities. Simulated results have gate DEMO.
+
+### Ownership, permissions and history
+
+| Role | Generated variable | Permissions |
+| --- | --- | --- |
+| Viewer | QUALITY_VIEWER | Read reports and teams, request impact analysis |
+| Operator | QUALITY_TOKEN | Viewer plus run, reproduce, analysis and test data operations |
+| Admin | QUALITY_ADMIN | Operator plus audit review and quarantine removal |
+
+Live access requires a bearer token mapped to an actor and role via QUALITY_IDENTITIES. Use a secret manager outside this local exercise. The database stores authorization decisions for writes, denied requests, audit access, run decisions and quarantine changes. The audit API returns the latest 200 events.
+
+```bash
+curl -fsS -H "Authorization: Bearer $QUALITY_ADMIN" http://localhost:8000/api/v1/audit
+curl -fsS -H "Authorization: Bearer $QUALITY_VIEWER" http://localhost:8000/api/v1/teams
+# Only after investigating and correcting the underlying failure
+curl -X DELETE -H "Authorization: Bearer $QUALITY_ADMIN" http://localhost:8000/api/v1/quarantine/CHK-002
+```
+
+A failed assertion is retried once. A pass on retry quarantines that case and blocks the current run. Subsequent selections report QUARANTINED until an admin restores it. Infrastructure errors do not trigger quarantine. Quarantine persists in the configured database. Disposable CI databases are separate from your local history.
+
+### Distributed execution and PR validation
+
+The [workflow](.github/workflows/qualification.yml) demonstrates the complete setup. The controller runs on the host with Python 3.12, kubectl and a configured Kubernetes context. Each Job has CPU and memory limits, a deadline, automatic cleanup and no service account token. Use a dedicated disposable cluster for the following example.
+
+```bash
+docker build -t quality-worker:ci backend
+kind create cluster --name quality
+kind load docker-image quality-worker:ci --name quality
+kubectl --context kind-quality create namespace quality
+cd backend
+python -m pip install -r requirements.txt
+QUALITY_IMAGE=quality-worker:ci QUALITY_EXECUTOR=kubernetes QUALITY_SHARDS=3 python -m quality.ci
+cd ..
+kind delete cluster --name quality
+```
+
+Each pull request uses the base-to-merge diff. Local checks use the CLI diff or explicit file paths. The central release job requires successful Compose and Kubernetes jobs plus pinned revisions of [Java API automation](https://github.com/aditya42/java-api-test-automation-platform) and [Pact contracts](https://github.com/aditya42/contract-testing-framework). The linked suites run in separate CI jobs, including Docker integration tests, broker compatibility and Kafka. Inspect the api, contracts and platform-evidence artifacts. A passing execution gate covers its own selection. Only the workflow release job combines the suites. Repository branch protection and deployment are outside this workflow.
+
+### Telemetry and cost
+
+- [Grafana](http://localhost:3000/d/quality-platform) uses admin and GRAFANA_PASSWORD in live mode. [Prometheus](http://localhost:9090) scrapes the API metrics endpoint. [Jaeger](http://localhost:16686) shows quality.dispatch traces.
+- QUALITY_SHARDS defaults to three with a maximum of six. Worker wall time, including startup, is divided equally among checks in each shard. CPU seconds measure child processes. Estimated USD equals allocated seconds times QUALITY_HOURLY_USD divided by 3600. The default 0.12 rate is illustrative. External framework jobs and control-plane overhead are excluded.
+- The portal reports live outcomes among the most recent 100 runs. Counters reset on process restart. Use stable storage and authentication for monitoring outside the local lab.
 
 ## AI configuration
 
@@ -97,8 +150,6 @@ AI_MODEL=gpt-5.6
 
 AI receives only the test ID, failure message, and captured evidence. If the call fails, deterministic heuristics remain the source of analysis.
 
-## Production hardening checklist
+## Further production work
 
-Use Alembic migrations; authenticate CLI/API with SSO/OIDC; add RBAC; store test artifacts in object storage; add CODEOWNERS/service-catalog ownership; use a queue for execution; add retry/idempotency keys; enforce secret management; add OpenTelemetry; add GitHub/Bitbucket webhooks; and build coverage-derived dependency mappings.
-
-See `docs/ARCHITECTURE.md`, `docs/DATA_MODEL.md`, and `docs/ROADMAP.md`.
+Use migrations, SSO, external audit retention, tenant isolation, a durable queue and shared CI history before a multi-tenant rollout. See [architecture](docs/ARCHITECTURE.md) and [roadmap](docs/ROADMAP.md).

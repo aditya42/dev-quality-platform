@@ -10,9 +10,10 @@ export function ActionConsole({ onComplete }: { onComplete: () => void }) {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    const launch = (event.nativeEvent as SubmitEvent).submitter?.id === "launch";
     setBusy(true);
     try {
-      const payload = await api<Record<string, unknown>>("/check", {
+      const payload = await api<Record<string, unknown>>(launch ? "/runs/changed" : "/check", {
         method: "POST",
         body: JSON.stringify({
           repository: repo,
@@ -42,6 +43,7 @@ export function ActionConsole({ onComplete }: { onComplete: () => void }) {
         <label>Environment<input value={env} onChange={(e) => setEnv(e.target.value)} /></label>
         <label className="wide">Changed files<textarea rows={4} value={files} onChange={(e) => setFiles(e.target.value)} /></label>
         <button type="submit" disabled={busy}>{busy ? "Checking…" : "Run quality check"}</button>
+        <button type="submit" id="launch" disabled={busy}>Run selected tests</button>
       </form>
       <pre>{output}</pre>
     </section>
