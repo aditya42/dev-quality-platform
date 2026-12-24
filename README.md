@@ -115,26 +115,22 @@ A failed assertion is retried once. A pass on retry quarantines that case and bl
 
 ### Distributed execution and PR validation
 
-The [workflow](.github/workflows/qualification.yml) demonstrates the complete setup. The controller runs on the host with Python 3.12, kubectl and a configured Kubernetes context. Each Job has CPU and memory limits, a deadline, automatic cleanup and no service account token. Use a dedicated disposable cluster for the following example.
+The [workflow](.github/workflows/qualification.yml) and local demo use the same [Helm chart](deploy/quality) and [Kind script](scripts/kind.sh). Install Docker, Python 3.12, kubectl, Kind, Helm and OpenSSL. Run these commands from the repository root in a virtual environment. Use a machine without a Kind cluster named quality.
 
 ```bash
+python -m pip install -r backend/requirements.txt
 docker build -t quality-worker:ci backend
-kind create cluster --name quality
-kind load docker-image quality-worker:ci --name quality
-kubectl --context kind-quality create namespace quality
-cd backend
-python -m pip install -r requirements.txt
-QUALITY_IMAGE=quality-worker:ci QUALITY_EXECUTOR=kubernetes QUALITY_SHARDS=3 python -m quality.ci
-cd ..
-kind delete cluster --name quality
+bash scripts/kind.sh
 ```
 
-Each pull request uses the base-to-merge diff. Local checks use the CLI diff or explicit file paths. The central release job requires successful Compose and Kubernetes jobs plus pinned revisions of [Java API automation](https://github.com/aditya42/java-api-test-automation-platform) and [Pact contracts](https://github.com/aditya42/contract-testing-framework). The linked suites run in separate CI jobs, including Docker integration tests, broker compatibility and Kafka. Inspect the api, contracts and platform-evidence artifacts. A passing execution gate covers its own selection. Only the workflow release job combines the suites. Repository branch protection and deployment are outside this workflow.
+The script creates a disposable cluster, installs the scheduler, submits the selected checks, waits for worker cleanup and restarts the scheduler. It reads back each report and removes its own cluster on exit. It leaves the combined result in `backend/execution.json` and individual reports in `backend/shard-evidence/`. Use `KEEP_KIND=true bash scripts/kind.sh` for inspection. See [deployment and operations](docs/KUBERNETES.md) for queue access and cleanup.
+
+Each pull request uses the base-to-merge diff. Local checks use the CLI diff or explicit file paths. The central release job requires successful Compose and Kubernetes jobs plus pinned revisions of [Java API automation](https://github.com/aditya42/java-api-test-automation-platform) and [Pact contracts](https://github.com/aditya42/contract-testing-framework). The linked suites run in separate CI jobs, including Docker integration tests, broker compatibility and Kafka. Inspect the api, contracts, platform-evidence and release-decision artifacts. A passing execution gate covers its own selection. Only the workflow release job combines the suites. Repository branch protection and deployment are outside this workflow.
 
 ### Telemetry and cost
 
 - [Grafana](http://localhost:3000/d/quality-platform) uses admin and GRAFANA_PASSWORD in live mode. [Prometheus](http://localhost:9090) scrapes the API metrics endpoint. [Jaeger](http://localhost:16686) shows quality.dispatch traces.
-- QUALITY_SHARDS defaults to three with a maximum of six. Worker wall time, including startup, is divided equally among checks in each shard. CPU seconds measure child processes. Estimated USD equals allocated seconds times QUALITY_HOURLY_USD divided by 3600. The default 0.12 rate is illustrative. External framework jobs and control-plane overhead are excluded.
+- QUALITY_SHARDS defaults to three with a maximum of six. Worker wall time, including startup and excluding time waiting for a queue slot, is divided equally among checks in each shard. CPU seconds measure child processes. Estimated USD equals allocated seconds times QUALITY_HOURLY_USD divided by 3600. The default 0.12 rate is illustrative. External framework jobs and control-plane overhead are excluded.
 - The portal reports live outcomes among the most recent 100 runs. Counters reset on process restart. Use stable storage and authentication for monitoring outside the local lab.
 
 ## AI configuration

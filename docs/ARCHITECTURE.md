@@ -52,7 +52,7 @@ If `AI_ENABLED=false`, the platform remains fully functional using evidence-base
 
 ## Live runtime
 
-The platform runs the catalog in backend/quality. Each shard starts a private HTTP fixture. Playwright and pytest use Python, while JUnit runs through the Java console launcher. A subprocess timeout or invalid XML blocks the selected run. The controller schedules either local subprocesses or one isolated Kubernetes Job per shard. It deletes each Job after collecting evidence.
+The platform runs the catalog in backend/quality. Each shard starts a private HTTP fixture. Playwright and pytest use Python, while JUnit runs through the Java console launcher. A subprocess timeout or invalid XML blocks the selected run. The controller schedules local subprocesses or submits shards to a persistent FIFO queue. In Kubernetes the scheduler claims tickets atomically, starts one Job per shard, archives evidence and deletes the Job. See [Kubernetes operations](KUBERNETES.md).
 
 The run summary stores case IDs, results, owner, elapsed seconds, CPU seconds and estimated cost. The team view aggregates the newest 100 runs. Prometheus counters cover the current API process lifetime. OpenTelemetry exports dispatch spans with run identifiers and selection counts.
 

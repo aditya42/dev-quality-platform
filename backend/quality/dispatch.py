@@ -5,13 +5,14 @@ import subprocess
 import sys
 import time
 import uuid
+
+import httpx
 from concurrent.futures import ThreadPoolExecutor
 
 from quality.catalog import CASES
 
 
 def job(keys, timeout):
-    import httpx
     path = "/tickets/" + uuid.uuid4().hex
     headers = {"Authorization": "Bearer " + os.environ["QUEUE_TOKEN"]}
     with httpx.Client(base_url=os.environ["QUALITY_QUEUE_URL"], headers=headers,
@@ -21,7 +22,7 @@ def job(keys, timeout):
         while time.monotonic() < end:
             report = client.get(path).raise_for_status().json()
             if report["state"] == "error":
-                raise RuntimeError("Shard failed: " + report["ticket"])
+                return report
             if report["state"] == "complete":
                 return report
             time.sleep(1)
@@ -35,6 +36,8 @@ def shard(keys, index, engine):
     try:
         if engine == "kubernetes":
             report = job(keys, timeout)
+            if report["state"] == "error":
+                raise RuntimeError("Scheduler reported a failed Job")
             out = json.dumps(report["evidence"])
         elif engine == "local":
             out = subprocess.run([sys.executable, "-m", "quality.worker", *keys],
@@ -47,7 +50,7 @@ def shard(keys, index, engine):
                 r["status"] not in {"PASS", "FAIL", "ERROR"} or
                 not 0 <= r["seconds"] <= timeout or not 0 <= r["cpu"] < 100000 for r in rows):
             raise ValueError("Unexpected evidence")
-    except (OSError, RuntimeError, subprocess.SubprocessError, LookupError, ValueError, TypeError) as exc:
+    except (httpx.HTTPError, OSError, RuntimeError, subprocess.SubprocessError, LookupError, ValueError, TypeError) as exc:
         print(f"Shard {index} failed: {type(exc).__name__}", file=sys.stderr)
         rows = [dict(id=k, status="ERROR", cpu=0, seconds=0) for k in keys]
     elapsed = time.monotonic() - start
