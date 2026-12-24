@@ -1,0 +1,12 @@
+image: quality-worker:ci
+existingSecret: quality-access
+slots: 2
+ttlSeconds: 300
+storage: 1Gi
+workerResources:
+  requests:
+    cpu: 250m
+    memory: 256Mi
+  limits:
+    cpu: "2"
+    memory: 1Gi

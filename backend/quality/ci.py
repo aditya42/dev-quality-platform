@@ -29,8 +29,9 @@ with TestClient(app, headers={"Authorization": "Bearer " + token}) as client:
     if os.getenv("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as report:
             print("## Selected checks", file=report)
-            print("| Test | Team | Adapter | Shard | Result | CPU s | Est. USD |", file=report)
-            print("|---|---|---|---|---|---|---|", file=report)
+            print("| Test | Team | Adapter | Shard | Queue s | Result | CPU s | Est. USD |", file=report)
+            print("|---|---|---|---|---|---|---|---|", file=report)
             for row in summary["results"]:
-                print("| {id} | {team} | {adapter} | {shard} | {status} | {cpu} | {usd} |".format(**row), file=report)
+                row.setdefault("queueSeconds", 0)
+                print("| {id} | {team} | {adapter} | {shard} | {queueSeconds} | {status} | {cpu} | {usd} |".format(**row), file=report)
     assert "quality_cases_total" in client.get("/metrics/").text

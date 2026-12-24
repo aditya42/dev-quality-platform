@@ -5,51 +5,40 @@ import subprocess
 import sys
 import time
 import uuid
+
+import httpx
 from concurrent.futures import ThreadPoolExecutor
 
 from quality.catalog import CASES
 
 
-def kubectl(*args, data=None, timeout=30):
-    return subprocess.run(["kubectl", "-n", os.getenv("QUALITY_NAMESPACE", "quality"), *args],
-                          input=data, text=True, capture_output=True, check=True,
-                          timeout=timeout).stdout
-
-
 def job(keys, timeout):
-    name = "quality-" + uuid.uuid4().hex
-    spec = {"apiVersion": "batch/v1", "kind": "Job", "metadata": {"name": name},
-            "spec": {"backoffLimit": 0, "activeDeadlineSeconds": timeout,
-                     "ttlSecondsAfterFinished": 600, "template": {"spec": {
-                         "automountServiceAccountToken": False, "restartPolicy": "Never",
-                         "containers": [{"name": "worker", "image": os.environ["QUALITY_IMAGE"],
-                            "imagePullPolicy": "IfNotPresent",
-                            "command": ["python", "-m", "quality.worker", *keys],
-                            "resources": {"requests": {"cpu": "250m", "memory": "256Mi"},
-                                          "limits": {"cpu": "2", "memory": "1Gi"}},
-                            "securityContext": {"runAsNonRoot": True, "allowPrivilegeEscalation": False,
-                                                "capabilities": {"drop": ["ALL"]}}}]}}}}
-    kubectl("create", "-f", "-", data=json.dumps(spec))
-    try:
-        end = time.monotonic() + timeout
+    path = "/tickets/" + uuid.uuid4().hex
+    headers = {"Authorization": "Bearer " + os.environ["QUEUE_TOKEN"]}
+    with httpx.Client(base_url=os.environ["QUALITY_QUEUE_URL"], headers=headers,
+                      timeout=20, trust_env=False) as client:
+        client.put(path, json={"cases": keys}).raise_for_status()
+        end = time.monotonic() + timeout + int(os.getenv("QUEUE_WAIT_SECONDS", "300"))
         while time.monotonic() < end:
-            status = json.loads(kubectl("get", "job", name, "-o", "json")).get("status", {})
-            if status.get("succeeded"):
-                return kubectl("logs", "job/" + name)
-            if status.get("failed"):
-                break
-            time.sleep(2)
-        raise RuntimeError("Job did not complete")
-    finally:
-        kubectl("delete", "job", name, "--wait=false", "--ignore-not-found")
+            report = client.get(path).raise_for_status().json()
+            if report["state"] == "error":
+                return report
+            if report["state"] == "complete":
+                return report
+            time.sleep(1)
+    raise RuntimeError("Queue wait expired")
 
 
 def shard(keys, index, engine):
     timeout = 90 * len(keys) + 60
+    report = None
     start = time.monotonic()
     try:
         if engine == "kubernetes":
-            out = job(keys, timeout)
+            report = job(keys, timeout)
+            if report["state"] == "error":
+                raise RuntimeError("Scheduler reported a failed Job")
+            out = json.dumps(report["evidence"])
         elif engine == "local":
             out = subprocess.run([sys.executable, "-m", "quality.worker", *keys],
                                  text=True, stdout=subprocess.PIPE, check=True,
@@ -61,11 +50,15 @@ def shard(keys, index, engine):
                 r["status"] not in {"PASS", "FAIL", "ERROR"} or
                 not 0 <= r["seconds"] <= timeout or not 0 <= r["cpu"] < 100000 for r in rows):
             raise ValueError("Unexpected evidence")
-    except (OSError, RuntimeError, subprocess.SubprocessError, LookupError, ValueError, TypeError) as exc:
+    except (httpx.HTTPError, OSError, RuntimeError, subprocess.SubprocessError, LookupError, ValueError, TypeError) as exc:
         print(f"Shard {index} failed: {type(exc).__name__}", file=sys.stderr)
         rows = [dict(id=k, status="ERROR", cpu=0, seconds=0) for k in keys]
     elapsed = time.monotonic() - start
+    if report:
+        elapsed = report["finished"] - report["started"]
     for row in rows:
+        if report:
+            row.update(ticket=report["ticket"], queueSeconds=round(report["started"]-report["queued"], 4))
         row.update(shard=index, adapter=CASES[row["id"]][0], team=CASES[row["id"]][2],
                    workerSeconds=round(elapsed / len(rows), 4))
     return rows

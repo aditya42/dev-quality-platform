@@ -77,7 +77,7 @@ jobs:
       - working-directory: backend
         env:
           DATABASE_URL: sqlite:////tmp/policy.db
-        run: python -m pytest -q quality/test_policy.py tests
+        run: python -m pytest -q quality/test_policy.py quality/test_scheduler.py tests
       - name: Resolve change impact input
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -85,24 +85,16 @@ jobs:
           if [[ -n "$BASE" ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             git diff --no-renames --name-only "$BASE" HEAD > backend/changes.txt
           fi
-      - run: |
-          kind create cluster --name quality
-          kind load docker-image quality-worker:ci --name quality
-          kubectl create namespace quality
-      - working-directory: backend
-        env:
-          QUALITY_EXECUTOR: kubernetes
-          QUALITY_IMAGE: quality-worker:ci
-        run: |
-          python -m quality.ci
+      - name: Helm queue, parallel Jobs, cleanup and evidence recovery
+        run: bash scripts/kind.sh
       - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: platform-evidence
-          path: backend/execution.json
+          path: |
+            backend/execution.json
+            backend/shard-evidence/
           if-no-files-found: error
-      - if: always()
-        run: kind delete cluster --name quality
   compose:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

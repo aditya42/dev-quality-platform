@@ -1,0 +1,127 @@
+{{- if or (lt (int .Values.slots) 1) (gt (int .Values.slots) 12) }}
+{{- fail "slots must be between 1 and 12" }}
+{{- end }}
+{{- if lt (int .Values.ttlSeconds) 60 }}
+{{- fail "ttlSeconds must be at least 60" }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-config
+data:
+  QUEUE_DB: /data/queue.sqlite
+  QUEUE_SLOTS: {{ .Values.slots | quote }}
+  QUALITY_IMAGE: {{ .Values.image | quote }}
+  JOB_TTL: {{ .Values.ttlSeconds | quote }}
+  WORKER_RESOURCES: {{ .Values.workerResources | toJson | quote }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ .Release.Name }}-archive
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: {{ .Values.storage }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Release.Name }}-scheduler
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ .Release.Name }}-jobs
+rules:
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["create", "get", "delete"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["list"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Release.Name }}-jobs
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ .Release.Name }}-jobs
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Release.Name }}-scheduler
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-queue
+spec:
+  selector:
+    scheduler: {{ .Release.Name }}
+  ports:
+    - port: 8080
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-queue
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      scheduler: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        scheduler: {{ .Release.Name }}
+      annotations:
+        config-hash: {{ .Values | toJson | sha256sum }}
+    spec:
+      serviceAccountName: {{ .Release.Name }}-scheduler
+      securityContext:
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: queue
+          image: {{ .Values.image | quote }}
+          imagePullPolicy: IfNotPresent
+          command: ["uvicorn", "quality.scheduler:app", "--port", "8080", "--host", "0.0.0.0", "--no-access-log"]
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: "1", memory: 512Mi}
+          envFrom:
+            - configMapRef:
+                name: {{ .Release.Name }}-config
+          env:
+            - name: QUEUE_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.existingSecret }}
+                  key: token
+          readinessProbe:
+            httpGet: {path: /ready, port: 8080}
+            periodSeconds: 2
+          livenessProbe:
+            httpGet: {path: /ready, port: 8080}
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          volumeMounts:
+            - {name: archive, mountPath: /data}
+      volumes:
+        - name: archive
+          persistentVolumeClaim:
+            claimName: {{ .Release.Name }}-archive
